@@ -11,6 +11,7 @@ import com.seiko.imageloader.util.defaultFileSystem
 import okio.Path.Companion.toOkioPath
 
 actual fun initPlatformSpecify() {
+    LuProxy.start()
 }
 
 fun generateImageLoader(): ImageLoader {
