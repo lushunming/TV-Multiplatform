@@ -21,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -84,14 +85,14 @@ fun DefaultControls(modifier: Modifier = Modifier, controller: MediampFrameContr
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+             val duration = playerState.duration.coerceAtLeast(1L)
              androidx.compose.material3.Slider(
-                value = displayTimestamp,
+                state = rememberSliderState(displayTimestamp, trackRange = 0f..duration.toFloat()).also { it.value = displayTimestamp },
                 onValueChange = { dragTimestamp = it },
                 onValueChangeFinished = {
                     dragTimestamp?.let { controller.seekTo(it.roundToLong()) }
                     dragTimestamp = null
                 },
-                valueRange = 0f..playerState.duration.coerceAtLeast(1L).toFloat(),
                 modifier = Modifier.fillMaxWidth()
                     .height(30.dp)
                     .hoverable(interactionSource)
