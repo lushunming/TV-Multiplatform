@@ -5,20 +5,22 @@ import com.corner.util.OperatingSystem
 import com.corner.util.UserDataDirProvider
 import org.slf4j.LoggerFactory
 import java.io.File
-import kotlin.concurrent.thread
 
 private val log = LoggerFactory.getLogger("LuProxy")
 
 /**
  * 加载并启动 LuProxy 本地代理服务（catvod 的 video_proxy_server_rust，监听 12345）。
- * StartServer() 是阻塞的，必须放在后台线程；加载失败只记日志，不影响应用启动。
+ * StartServer() 是阻塞的，且启动后才会返回，所以 [start] 需在后台线程调用；
+ * 加载失败只记日志，不影响应用启动。
  */
 object LuProxy {
-    private const val LIB_NAME = "video_proxy_server_rust"
     private const val SERVER_PORT = 12345
 
     private var started = false
 
+    /**
+     * 阻塞直到代理服务启动完成。失败时记录日志并返回，不抛异常。
+     */
     @Synchronized
     fun start() {
         if (started) return
@@ -29,16 +31,10 @@ object LuProxy {
         }
         try {
             System.load(libFile.absolutePath)
+            com.github.catvod.spider.LuProxyNative().StartServer()
         } catch (e: Throwable) {
-            log.error("加载 LuProxy native 库失败: {}", libFile.absolutePath, e)
+            log.error("启动 LuProxy 服务失败: {}", libFile.absolutePath, e)
             return
-        }
-        thread(name = "LuProxy", isDaemon = true) {
-            try {
-                com.github.catvod.spider.LuProxyNative().StartServer()
-            } catch (e: Throwable) {
-                log.error("LuProxy 服务异常退出", e)
-            }
         }
         log.info("LuProxy 服务已启动，代理端口 {}", SERVER_PORT)
     }

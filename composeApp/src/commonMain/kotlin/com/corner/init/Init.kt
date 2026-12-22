@@ -33,6 +33,8 @@ class Init {
             try {
                 initKoin()
                 coroutineScope {
+                    // LuProxy 阻塞启动，必须早于 initConfig()（加载线上蜘蛛 jar 时会立刻访问 127.0.0.1:12345）
+                    launch(Dispatchers.IO) { startLuProxy() }
                     // Netty 服务器与配置加载（同步下载配置 JSON + 爬虫 jar）、热搜请求并行，
                     // 三者互不依赖，串行只会拉长首屏等待。
                     // KtorD 不能完全懒启动：蜘蛛生成的 localhost:9978/proxy 链接只有服务器在运行时才可达
@@ -40,7 +42,6 @@ class Init {
                     launch { Hot.getHotList() }
                     launch(Dispatchers.IO) { initConfig() }
                 }
-                initPlatformSpecify()
             } finally {
                 hideProgress()
             }
@@ -62,6 +63,9 @@ class Init {
 }
 
 expect fun initPlatformSpecify()
+
+/** 阻塞启动 LuProxy 本地代理（desktop），需在后台线程调用；其他平台为空实现 */
+expect fun startLuProxy()
 
 suspend fun initConfig() {
     log.info("initConfig start")
