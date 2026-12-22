@@ -50,8 +50,9 @@ object LuProxy {
             else -> return null
         }
         val candidates = listOfNotNull(
+            File(System.getProperty("compose.application.resources.dir")).resolve(libName()).takeIf { it.isFile },
             Paths.userDataRoot().resolve(osDir).resolve(libName()).takeIf { it.isFile },
-            File("src/desktopMain/appResources/$osDir/${libName()}").takeIf { it.isFile },
+
         )
         return candidates.firstOrNull()
     }

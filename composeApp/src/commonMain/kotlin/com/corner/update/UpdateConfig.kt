@@ -48,7 +48,7 @@ object UpdateConfig {
         "https://v4.gh-proxy.org/",
     )
 
-    const val CURRENT_VERSION = "1.2.9"
+    const val CURRENT_VERSION = "1.3.0"
 
     val owner: String = REPO.substringBefore("/")
     val repo: String = REPO.substringAfter("/")
