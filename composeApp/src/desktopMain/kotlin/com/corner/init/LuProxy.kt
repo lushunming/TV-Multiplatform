@@ -5,25 +5,32 @@ import com.corner.util.OperatingSystem
 import com.corner.util.UserDataDirProvider
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.io.IOException
+import java.net.Socket
+import kotlin.concurrent.thread
 
 private val log = LoggerFactory.getLogger("LuProxy")
 
 /**
  * 加载并启动 LuProxy 本地代理服务（catvod 的 video_proxy_server_rust，监听 12345）。
- * StartServer() 是阻塞的，且启动后才会返回，所以 [start] 需在后台线程调用；
- * 加载失败只记日志，不影响应用启动。
+ * [start] 会阻塞到端口就绪，因此必须在加载线上 spider jar 之前调用；
+ * StartServer() 本身永不返回，所以放到 daemon 线程执行，避免阻止 JVM 退出（尤其是 AOT 训练运行）。
  */
 object LuProxy {
     private const val SERVER_PORT = 12345
 
+    @Volatile
     private var started = false
 
-    /**
-     * 阻塞直到代理服务启动完成。失败时记录日志并返回，不抛异常。
-     */
+    /** 阻塞直到本地代理可连接；失败只记日志并返回，不抛异常。 */
     @Synchronized
     fun start() {
         if (started) return
+        // AOT 训练运行只用于加载类生成 CDS，启动 native 代理会让训练进程无法退出
+        if (System.getProperty("compose.aot.training-run") == "true") {
+            log.info("AOT 训练运行，跳过 LuProxy 启动")
+            return
+        }
         started = true
         val libFile = locateLib() ?: run {
             log.warn("未找到 LuProxy native 库（{}/{}）", Paths.userDataRoot(), libName())
@@ -31,12 +38,31 @@ object LuProxy {
         }
         try {
             System.load(libFile.absolutePath)
-            com.github.catvod.spider.LuProxyNative().StartServer()
         } catch (e: Throwable) {
-            log.error("启动 LuProxy 服务失败: {}", libFile.absolutePath, e)
+            log.error("加载 LuProxy native 库失败: {}", libFile.absolutePath, e)
             return
         }
+        thread(name = "LuProxy", isDaemon = true) {
+            try {
+                com.github.catvod.spider.LuProxyNative().StartServer()
+            } catch (e: Throwable) {
+                log.error("LuProxy 服务异常退出", e)
+            }
+        }
+        waitForServer()
         log.info("LuProxy 服务已启动，代理端口 {}", SERVER_PORT)
+    }
+
+    private fun waitForServer(timeoutMillis: Long = 15_000) {
+        val deadline = System.nanoTime() + timeoutMillis * 1_000_000L
+        while (System.nanoTime() < deadline) {
+            try {
+                Socket("127.0.0.1", SERVER_PORT).use { return }
+            } catch (_: IOException) {
+                Thread.sleep(100)
+            }
+        }
+        log.warn("LuProxy 端口 {} 在 {}ms 内未就绪", SERVER_PORT, timeoutMillis)
     }
 
     /**
@@ -50,9 +76,8 @@ object LuProxy {
             else -> return null
         }
         val candidates = listOfNotNull(
-            File(System.getProperty("compose.application.resources.dir")).resolve(libName()).takeIf { it.isFile },
             Paths.userDataRoot().resolve(osDir).resolve(libName()).takeIf { it.isFile },
-
+            File("src/desktopMain/appResources/$osDir/${libName()}").takeIf { it.isFile },
         )
         return candidates.firstOrNull()
     }

@@ -32,9 +32,9 @@ class Init {
             showProgress()
             try {
                 initKoin()
+                // LuProxy 阻塞到端口就绪，必须在加载线上 spider jar 之前完成
+                withContext(Dispatchers.IO) { startLuProxy() }
                 coroutineScope {
-                    // LuProxy 阻塞启动，必须早于 initConfig()（加载线上蜘蛛 jar 时会立刻访问 127.0.0.1:12345）
-                    launch(Dispatchers.IO) { startLuProxy() }
                     // Netty 服务器与配置加载（同步下载配置 JSON + 爬虫 jar）、热搜请求并行，
                     // 三者互不依赖，串行只会拉长首屏等待。
                     // KtorD 不能完全懒启动：蜘蛛生成的 localhost:9978/proxy 链接只有服务器在运行时才可达
